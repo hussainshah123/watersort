@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AdBanner from '../../components/AdBanner';
 import Background from '../../components/Background';
@@ -10,14 +17,15 @@ import PressButton from '../../components/PressButton';
 import Stars from '../../components/Stars';
 import { onLevelCompleted } from '../../ads/ads';
 import { canPour, clone, isSolved, pour, pourCount, solve } from '../../game/logic';
+import { CELL_H, CELL_W, boardRows, layoutBoard } from '../../game/layout';
 import { generateLevel, starsFor } from '../../game/levels';
 import { COST, useApp } from '../../state/AppState';
 import { haptic } from '../../util/haptics';
 import { initSounds, play } from '../../util/sound';
-import { COLORS, TUBE_W } from '../../theme/theme';
+import { COLORS } from '../../theme/theme';
 
-const CELL_W = TUBE_W + 10;
-const POUR_LIFT = 44; // how high the source tube rises while pouring
+const POUR_LIFT = 34; // how high the source tube rises while pouring
+const SELECT_LIFT = 16;
 
 export function formatTime(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
@@ -52,6 +60,21 @@ export default function Game({ level, onExit, onHome, onNext }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [bottles.length],
   );
+
+  // Space the board really has (measured), and the grid that fits it. Until
+  // the first layout pass we estimate from the window so nothing jumps.
+  const win = useWindowDimensions();
+  const [area, setArea] = useState(null);
+  const onBoardLayout = useCallback(e => {
+    const { width, height } = e.nativeEvent.layout;
+    setArea(a => (a && a.w === width && a.h === height ? a : { w: width, h: height }));
+  }, []);
+  const grid = useMemo(() => {
+    const w = area ? area.w : win.width - 24;
+    const h = area ? area.h : Math.max(200, win.height - insets.top - insets.bottom - 300);
+    const g = layoutBoard(bottles.length, w, h);
+    return { ...g, rowList: boardRows(bottles.length, g.cols) };
+  }, [area, win.width, win.height, insets.top, insets.bottom, bottles.length]);
 
   const hintTimer = useRef(null);
   const toastTimer = useRef(null);
@@ -162,7 +185,7 @@ export default function Game({ level, onExit, onHome, onNext }) {
     if (selected == null) {
       if (bottles[i].length === 0) return;
       setSelected(i);
-      setLift(i, -16);
+      setLift(i, -SELECT_LIFT);
       haptic('selection');
       play('select');
       return;
@@ -179,7 +202,7 @@ export default function Game({ level, onExit, onHome, onNext }) {
       setLift(selected, 0);
       if (bottles[i].length > 0) {
         setSelected(i);
-        setLift(i, -16);
+        setLift(i, -SELECT_LIFT);
         haptic('selection');
         play('select');
       } else {
@@ -275,43 +298,63 @@ export default function Game({ level, onExit, onHome, onNext }) {
         <View style={styles.stats}>
           <View style={styles.stat}>
             <Text style={styles.statValue}>{moves}</Text>
-            <Text style={styles.statLabel}>moves</Text>
+            <Text style={styles.statLabel}>MOVES</Text>
           </View>
+          <View style={styles.statDivider} />
           <View style={styles.stat}>
             <Text style={styles.statValue}>{formatTime(seconds)}</Text>
-            <Text style={styles.statLabel}>time</Text>
+            <Text style={styles.statLabel}>TIME</Text>
           </View>
+          <View style={styles.statDivider} />
           <View style={styles.stat}>
-            <Text style={styles.statValue}>{par}</Text>
-            <Text style={styles.statLabel}>par</Text>
+            <Text style={[styles.statValue, { color: theme.accent }]}>{par}</Text>
+            <Text style={styles.statLabel}>PAR</Text>
           </View>
           {save.bestTime[level] ? (
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>
-                {formatTime(save.bestTime[level])}
-              </Text>
-              <Text style={styles.statLabel}>best</Text>
-            </View>
+            <>
+              <View style={styles.statDivider} />
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>
+                  {formatTime(save.bestTime[level])}
+                </Text>
+                <Text style={styles.statLabel}>BEST</Text>
+              </View>
+            </>
           ) : null}
         </View>
 
-        {/* board */}
-        <View style={styles.boardWrap}>
-          <View style={styles.board}>
-            {bottles.map((b, i) => {
-              const hinted =
-                hintPair && (hintPair.from === i || hintPair.to === i);
-              return (
-                <Pressable key={i} onPress={() => onTap(i)} style={styles.cell}>
-                  <Bottle
-                    colors={b}
-                    selected={selected === i}
-                    liftAnim={liftAnims[i]}
-                    hint={hinted}
-                  />
-                </Pressable>
-              );
-            })}
+        {/* board: laid out at natural size, then scaled as one piece so every
+            bottle stays on screen (and tappable) however many there are */}
+        <View style={styles.boardWrap} onLayout={onBoardLayout}>
+          <View
+            style={{
+              width: grid.cols * CELL_W,
+              height: grid.rows * CELL_H,
+              transform: [{ scale: grid.scale }],
+            }}
+          >
+            {grid.rowList.map((row, r) => (
+              <View key={r} style={styles.boardRow}>
+                {row.map(i => {
+                  const hinted =
+                    hintPair && (hintPair.from === i || hintPair.to === i);
+                  return (
+                    <Pressable
+                      key={i}
+                      onPress={() => onTap(i)}
+                      style={styles.cell}
+                    >
+                      <Bottle
+                        colors={bottles[i]}
+                        selected={selected === i}
+                        liftAnim={liftAnims[i]}
+                        hint={hinted}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
           </View>
         </View>
 
@@ -356,7 +399,12 @@ export default function Game({ level, onExit, onHome, onNext }) {
       {won && result && (
         <View style={styles.winOverlay} pointerEvents="box-none">
           <Confetti count={70} />
-          <View style={styles.winCard}>
+          <View
+            style={[
+              styles.winCard,
+              { backgroundColor: theme.bgTop, shadowColor: theme.accent },
+            ]}
+          >
             <Text style={styles.winEmoji}>🎉</Text>
             <Text style={styles.winTitle}>Level Complete!</Text>
             <Stars value={result.stars} size={30} style={styles.winStars} />
@@ -418,27 +466,46 @@ const styles = StyleSheet.create({
   },
   stats: {
     flexDirection: 'row',
-    justifyContent: 'center',
+    alignSelf: 'center',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: 18,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
   },
-  stat: { alignItems: 'center', marginHorizontal: 16 },
+  stat: { alignItems: 'center', minWidth: 68, paddingHorizontal: 8 },
   statValue: { color: COLORS.text, fontSize: 17, fontWeight: '800' },
-  statLabel: { color: COLORS.textDim, fontSize: 10, letterSpacing: 1 },
-  boardWrap: { flex: 1, justifyContent: 'center' },
-  board: {
+  statLabel: {
+    color: COLORS.textDim,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    marginTop: 1,
+  },
+  statDivider: { width: 1, height: 24, backgroundColor: COLORS.cardBorder },
+  boardWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 6,
+  },
+  boardRow: {
+    height: CELL_H,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'flex-end',
   },
   cell: {
     width: CELL_W,
-    marginHorizontal: 7,
-    marginTop: 26,
-    marginBottom: 10,
+    height: CELL_H,
     alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 8,
   },
   toast: {
-    color: '#FFD54A',
+    color: COLORS.gold,
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
@@ -455,7 +522,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(6,9,20,0.55)',
+    backgroundColor: 'rgba(2,3,8,0.78)',
   },
   winCard: {
     width: '82%',
@@ -463,9 +530,12 @@ const styles = StyleSheet.create({
     paddingVertical: 26,
     paddingHorizontal: 20,
     borderRadius: 28,
-    backgroundColor: '#1B2447',
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
+    shadowOpacity: 0.35,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 12,
   },
   winEmoji: { fontSize: 48 },
   winTitle: {

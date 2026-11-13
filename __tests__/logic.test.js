@@ -60,3 +60,28 @@ test('stars drop as the player drifts from par', () => {
   expect(starsFor(16, 10)).toBe(2);
   expect(starsFor(17, 10)).toBe(1);
 });
+
+describe('board layout', () => {
+  const { CELL_H, CELL_W, boardRows, layoutBoard } = require('../src/game/layout');
+
+  test('every bottle fits the available area at every level size', () => {
+    // Small phone board area up to a tablet-ish one.
+    for (const [w, h] of [[296, 330], [336, 480], [388, 620], [700, 800]]) {
+      for (let count = 2; count <= 15; count++) {
+        const g = layoutBoard(count, w, h);
+        expect(g.scale).toBeGreaterThan(0);
+        expect(g.scale).toBeLessThanOrEqual(1);
+        expect(g.cols * g.rows).toBeGreaterThanOrEqual(count);
+        expect(g.cols * CELL_W * g.scale).toBeLessThanOrEqual(w + 0.01);
+        expect(g.rows * CELL_H * g.scale).toBeLessThanOrEqual(h + 0.01);
+      }
+    }
+  });
+
+  test('rows cover each bottle index exactly once', () => {
+    expect(boardRows(9, 5)).toEqual([[0, 1, 2, 3, 4], [5, 6, 7, 8]]);
+    const g = layoutBoard(14, 336, 480);
+    expect(boardRows(14, g.cols).flat()).toEqual([...Array(14).keys()]);
+    expect(boardRows(14, g.cols)).toHaveLength(g.rows);
+  });
+});

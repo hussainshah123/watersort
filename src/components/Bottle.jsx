@@ -170,7 +170,13 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   tubeHint: {
-    borderColor: '#FFD54A',
+    borderColor: COLORS.gold,
+    borderWidth: 3,
+    shadowColor: COLORS.gold,
+    shadowOpacity: 0.9,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 10,
   },
   liquidCol: {
     width: '100%',
