@@ -15,8 +15,9 @@ import { TestIds } from 'react-native-google-mobile-ads';
 
 const REAL = {
   android: {
-    banner: 'ca-app-pub-4687548663016677/3755858232',
-    interstitial: 'ca-app-pub-0000000000000000/0000000000', // TODO: create an Android interstitial unit
+    // AdMob app "Water Sort" (ca-app-pub-4687548663016677~9067624509).
+    banner: 'ca-app-pub-4687548663016677/3070238547',
+    interstitial: 'ca-app-pub-4687548663016677/5528880926',
   },
   ios: {
     // TODO: iOS needs its own AdMob app (and its own units) — an Android unit
